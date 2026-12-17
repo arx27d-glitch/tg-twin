@@ -131,3 +131,6 @@ class DB:
         if chat_id is not None:
             sql, args = sql + " AND chat_id=?", (since, chat_id)
         return int(self._one(sql, args)[0])
+
+    def delete_prefix(self, prefix: str) -> None:
+        self._run("DELETE FROM settings WHERE key LIKE ?", (prefix + "%",))

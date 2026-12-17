@@ -1,36 +1,29 @@
 {
   "name": "TG Twin",
   "env": {
-    "TG_API_ID": {
-      "description": "my.telegram.org se",
-      "required": true
-    },
-    "TG_API_HASH": {
-      "description": "my.telegram.org se",
-      "required": true
-    },
-    "TG_SESSION": {
-      "description": "Apne computer pe: python -m twin.login",
+    "BOT_TOKEN": {
+      "description": "@BotFather se",
       "required": true
     },
     "LLM_BASE_URL": {
-      "description": "OpenAI-compatible API URL",
+      "description": "AI API URL",
       "required": true
     },
     "LLM_API_KEY": {
-      "description": "AI API key",
+      "description": "AI key",
       "required": true
     },
     "LLM_MODEL": {
-      "description": "Model ka naam",
+      "description": "Model",
       "required": true
     },
     "LLM_FALLBACK_MODEL": {
-      "description": "Optional backup model",
+      "description": "Backup model",
       "required": false
     },
-    "TIMEZONE": {
-      "value": "Asia/Kolkata"
+    "DAILY_LIMIT": {
+      "description": "Har user ke AI replies per din (default 100)",
+      "required": false
     }
   },
   "addons": [

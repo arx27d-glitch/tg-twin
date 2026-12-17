@@ -1,3 +1,20 @@
+# Multi-user bot (default Heroku worker)
+
+Log bina OTP ya session diye apna account jodte hain (Telegram connected bot).
+
+1. @BotFather mein bot banao, uski settings mein **Secretary Mode / Business Mode** on karo.
+2. `heroku create`, `heroku addons:create heroku-postgresql:essential-0`
+3. `heroku config:set BOT_TOKEN=... LLM_BASE_URL=... LLM_API_KEY=... LLM_MODEL=...`
+4. `git push heroku HEAD:main && heroku ps:scale worker=1`
+
+User: bot ko /start, /agree, phir Settings > Chat Automation (ya Business > Chatbots) mein bot jodo.
+
+Drafts aur chat context memory mein hain, restart par mit jaate hain. Sirf ek worker chalao.
+
+Purana single-user userbot: `python -m twin` (Procfile badalna hoga; neeche ke Heroku steps usi ke liye hain).
+
+---
+
 # TG Twin
 
 Aapke apne Telegram account pe chalne wala AI userbot. Aapke style mein reply karta hai, aur raat ko Saved Messages mein batata hai ki aaj kis se kya baat hui.
