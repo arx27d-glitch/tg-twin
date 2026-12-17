@@ -82,6 +82,34 @@ Pehli baar phone number, Telegram code aur (agar hai to) 2FA password terminal m
 
 Kuch din `draft` mein dekho. Replies sahi lage to close dosto pe `.chat @username auto`.
 
+## Heroku deploy
+
+Kharcha lagbhag $12/month (Basic dyno $7 + Postgres Essential-0 $5). Heroku ka free plan nahi hai.
+
+```bash
+# 1. Apne computer pe session banao
+pip install -r requirements.txt
+python -m twin.login
+
+# 2. App, database, config
+heroku login
+git init && git add . && git commit -m "tg twin"
+heroku create my-tg-twin
+heroku addons:create heroku-postgresql:essential-0
+heroku config:set TG_API_ID=... TG_API_HASH=... TG_SESSION=... \
+  LLM_BASE_URL=... LLM_API_KEY=... LLM_MODEL=... TIMEZONE=Asia/Kolkata
+
+# 3. Deploy
+git push heroku HEAD:main
+heroku ps:scale worker=1
+heroku logs --tail
+```
+
+- Sirf `worker` chalana hai, `web` dyno nahi.
+- Ek `TG_SESSION` ek hi jagah chalao. Laptop aur Heroku dono pe saath chalaya to session invalid ho sakta hai.
+- Local ka `twin.db` data apne aap Postgres mein nahi jaata: `.persona`, `.mode` dobara set karo.
+- `localhost` wala Ollama Heroku se nahi chalega; hosted AI API use karo.
+
 ## Koi aur bhi use karna chahe?
 
 Wo yahi repo clone kare, apna `.env` banaye aur **apne machine pe** login kare. Code same, session sabka alag.

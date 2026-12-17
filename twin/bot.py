@@ -29,6 +29,8 @@ REPLY
 .chat @user off|draft|auto|default : ek insaan ke liye mode
 .chats : per-chat rules
 .drafts : pending drafts
+.pending : kis ko reply baaki hai
+.draft @user mana kar do : aapke hint se draft
 .ok 3 : draft 3 bhej do
 .edit 3 naya text : apna text bhejo
 .no 3 : draft delete
@@ -97,6 +99,8 @@ class Twin:
             "chat": self.cmd_chat,
             "chats": self.cmd_chats,
             "drafts": self.cmd_drafts,
+            "draft": self.cmd_draft,
+            "pending": self.cmd_pending,
             "ok": self.cmd_ok,
             "edit": self.cmd_edit,
             "no": self.cmd_no,
@@ -281,6 +285,46 @@ class Twin:
     async def cmd_drafts(self, _: str) -> str:
         rows = self.db.drafts()
         return "\n\n".join(f"#{i} → {c}\n{t}" for i, c, t in rows) or "Koi draft nahi hai"
+
+    async def cmd_draft(self, arg: str) -> str:
+        ref, _, hint = arg.partition(" ")
+        chat_id = await self.resolve(ref)
+        messages = await self.client.get_messages(chat_id, limit=HISTORY_LIMIT)
+        if not messages:
+            raise ValueError("Is chat mein kuch nahi hai")
+        system = prompts.REPLY.format(
+            persona=self.db.get("persona", "not set"),
+            away=self.db.get("away", "not set"),
+            note=self.db.note(chat_id) or "none",
+        )
+        if hint:
+            system += f"\n\nThe owner's instruction for this reply (follow it, do not SKIP): {hint}"
+        reply = await self.llm.complete(system, transcript(list(reversed(messages)), "THEM"))
+        if reply.strip(" .\"'").upper() == "SKIP":
+            return "🤔 Hint do: .draft @user haan bol do"
+        self.db.clear_chat_drafts(chat_id)
+        n = self.db.add_draft(chat_id, reply)
+        return f"📝 Draft {n} ({ref}):\n{reply}\n\n.ok {n}  |  .edit {n} <text>  |  .no {n}"
+
+    async def cmd_pending(self, _: str) -> str:
+        rows: list[str] = []
+        async for dialog in self.client.iter_dialogs(limit=200):
+            last = dialog.message
+            if (
+                not dialog.is_user
+                or dialog.id in (self.me_id, TELEGRAM_SERVICE_ID)
+                or getattr(dialog.entity, "bot", False)
+                or last is None
+                or last.out
+            ):
+                continue
+            text = last.raw_text or "[media]"
+            if policy.is_sensitive(text):
+                text = "[sensitive message hidden]"
+            rows.append(f"• {display_name(dialog.entity)}: {text[:80]}")
+            if len(rows) == 15:
+                break
+        return "\n".join(["Reply baaki:", *rows]) if rows else "Sabko reply ho gaya ✅"
 
     async def _send_draft(self, draft_id: int, text: str | None) -> str:
         draft = self.db.draft(draft_id)

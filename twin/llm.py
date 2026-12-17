@@ -7,18 +7,21 @@ import urllib.request
 
 
 class LLMError(RuntimeError):
-    pass
+    def __init__(self, message: str, retry: bool = False) -> None:
+        super().__init__(message)
+        self.retry = retry
 
 
 class LLM:
-    def __init__(self, base_url: str, api_key: str, model: str) -> None:
+    def __init__(self, base_url: str, api_key: str, model: str, fallback: str = "") -> None:
+        self.fallback = fallback
         self.url = f"{base_url}/chat/completions"
         self.api_key = api_key
         self.model = model
 
-    def _post(self, system: str, user: str) -> str:
+    def _post(self, system: str, user: str, model: str | None = None) -> str:
         body = {
-            "model": self.model,
+            "model": model or self.model,
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
@@ -34,12 +37,22 @@ class LLM:
             text = data["choices"][0]["message"]["content"]
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode(errors="replace")[:300]
-            raise LLMError(f"AI API error {exc.code}: {detail}") from exc
+            retry = exc.code == 429 or exc.code >= 500
+            raise LLMError(f"AI API error {exc.code}: {detail}", retry) from exc
         except (OSError, ValueError, KeyError, IndexError, TypeError) as exc:
-            raise LLMError(f"AI API fail: {exc!r}") from exc
+            raise LLMError(f"AI API fail: {exc!r}", isinstance(exc, OSError)) from exc
         if not isinstance(text, str) or not text.strip():
             raise LLMError("AI ne khaali jawab diya")
         return text.strip()
 
     async def complete(self, system: str, user: str) -> str:
-        return await asyncio.to_thread(self._post, system, user)
+        """Retry temporary failures, then try the fallback model once."""
+        models = [self.model, self.model, self.model] + ([self.fallback] if self.fallback else [])
+        for attempt, model in enumerate(models):
+            try:
+                return await asyncio.to_thread(self._post, system, user, model)
+            except LLMError as exc:
+                if not exc.retry or attempt == len(models) - 1:
+                    raise
+                await asyncio.sleep(2**attempt)
+        raise AssertionError("unreachable")

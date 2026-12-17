@@ -15,6 +15,9 @@ class Config:
     llm_model: str
     tz: ZoneInfo
     data_dir: Path
+    session: str = ""
+    database_url: str = ""
+    llm_fallback_model: str = ""
 
 
 def read_env_file(path: Path) -> None:
@@ -35,6 +38,10 @@ def load() -> Config:
     missing = [k for k in required if not os.environ.get(k)]
     if missing:
         raise SystemExit(f".env mein ye values missing hain: {', '.join(missing)}")
+    if "DYNO" in os.environ:  # Heroku's disk is wiped on every restart
+        lost = [k for k in ("TG_SESSION", "DATABASE_URL") if not os.environ.get(k)]
+        if lost:
+            raise SystemExit(f"Heroku config vars missing hain: {', '.join(lost)}")
     return Config(
         api_id=int(os.environ["TG_API_ID"]),
         api_hash=os.environ["TG_API_HASH"],
@@ -43,4 +50,7 @@ def load() -> Config:
         llm_model=os.environ["LLM_MODEL"],
         tz=ZoneInfo(os.environ.get("TIMEZONE", "Asia/Kolkata")),
         data_dir=Path(os.environ.get("DATA_DIR", "data")),
+        session=os.environ.get("TG_SESSION", ""),
+        database_url=os.environ.get("DATABASE_URL", ""),
+        llm_fallback_model=os.environ.get("LLM_FALLBACK_MODEL", ""),
     )

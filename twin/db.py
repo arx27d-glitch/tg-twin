@@ -1,8 +1,9 @@
-"""SQLite storage for settings, per-chat rules, drafts and reminders."""
+"""SQLite (local) or Postgres (Heroku) storage for settings, per-chat rules, drafts and reminders."""
 
 import sqlite3
 import time
 from pathlib import Path
+from typing import Any
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -20,97 +21,113 @@ CREATE TABLE IF NOT EXISTS sent (
 
 class DB:
     def __init__(self, path: Path | str) -> None:
-        self.conn = sqlite3.connect(path)
-        self.conn.executescript(SCHEMA)
+        self.target = str(path)
+        self.postgres = self.target.startswith(("postgres://", "postgresql://"))
+        self.conn: Any = self._connect()
+        schema = SCHEMA
+        if self.postgres:
+            # Telegram ids need 64 bits; Postgres REAL is too imprecise for timestamps.
+            schema = schema.replace("INTEGER PRIMARY KEY AUTOINCREMENT", "BIGSERIAL PRIMARY KEY")
+            schema = schema.replace("INTEGER", "BIGINT").replace("REAL", "DOUBLE PRECISION")
+        for statement in filter(str.strip, schema.split(";")):
+            self._run(statement)
+
+    def _connect(self) -> Any:
+        if self.postgres:
+            import psycopg
+
+            return psycopg.connect(self.target, autocommit=True)
+        return sqlite3.connect(self.target, isolation_level=None)
+
+    def _run(self, sql: str, args: tuple[Any, ...] = ()) -> tuple[list[Any], int]:
+        """Run one statement; returns (rows, affected row count)."""
+        if self.postgres:
+            sql = sql.replace("?", "%s")
+            if self.conn.closed or self.conn.broken:  # Heroku restarts databases for maintenance
+                self.conn = self._connect()
+        cur = self.conn.execute(sql, args)
+        rows = cur.fetchall() if cur.description else []
+        return rows, cur.rowcount
+
+    def _one(self, sql: str, args: tuple[Any, ...] = ()) -> Any:
+        rows, _ = self._run(sql, args)
+        return rows[0] if rows else None
 
     def get(self, key: str, default: str = "") -> str:
-        row = self.conn.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+        row = self._one("SELECT value FROM settings WHERE key=?", (key,))
         return str(row[0]) if row else default
 
     def set(self, key: str, value: str) -> None:
-        with self.conn:
-            self.conn.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (key, value))
+        sql = "INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value"
+        self._run(sql, (key, value))
 
     def chat_mode(self, chat_id: int) -> str | None:
-        row = self.conn.execute("SELECT mode FROM chats WHERE chat_id=?", (chat_id,)).fetchone()
+        row = self._one("SELECT mode FROM chats WHERE chat_id=?", (chat_id,))
         return str(row[0]) if row and row[0] else None
 
     def set_chat_mode(self, chat_id: int, mode: str | None) -> None:
-        with self.conn:
-            self.conn.execute(
-                "INSERT INTO chats (chat_id, mode) VALUES (?,?) "
-                "ON CONFLICT(chat_id) DO UPDATE SET mode=excluded.mode",
-                (chat_id, mode),
-            )
+        self._run(
+            "INSERT INTO chats (chat_id, mode) VALUES (?,?) "
+            "ON CONFLICT(chat_id) DO UPDATE SET mode=excluded.mode",
+            (chat_id, mode),
+        )
 
     def chat_modes(self) -> list[tuple[int, str]]:
-        return self.conn.execute("SELECT chat_id, mode FROM chats WHERE mode IS NOT NULL").fetchall()
+        return self._run("SELECT chat_id, mode FROM chats WHERE mode IS NOT NULL")[0]
 
     def note(self, chat_id: int) -> str:
-        row = self.conn.execute("SELECT note FROM chats WHERE chat_id=?", (chat_id,)).fetchone()
+        row = self._one("SELECT note FROM chats WHERE chat_id=?", (chat_id,))
         return str(row[0]) if row else ""
 
     def set_note(self, chat_id: int, note: str) -> None:
-        with self.conn:
-            self.conn.execute(
-                "INSERT INTO chats (chat_id, note) VALUES (?,?) "
-                "ON CONFLICT(chat_id) DO UPDATE SET note=excluded.note",
-                (chat_id, note),
-            )
+        self._run(
+            "INSERT INTO chats (chat_id, note) VALUES (?,?) "
+            "ON CONFLICT(chat_id) DO UPDATE SET note=excluded.note",
+            (chat_id, note),
+        )
 
     def add_draft(self, chat_id: int, text: str) -> int:
-        with self.conn:
-            cur = self.conn.execute("INSERT INTO drafts (chat_id, text) VALUES (?,?)", (chat_id, text))
-        assert cur.lastrowid is not None
-        return cur.lastrowid
+        sql = "INSERT INTO drafts (chat_id, text) VALUES (?,?) RETURNING id"
+        return int(self._one(sql, (chat_id, text))[0])
 
     def draft(self, draft_id: int) -> tuple[int, str] | None:
-        row: tuple[int, str] | None = self.conn.execute(
+        row: tuple[int, str] | None = self._one(
             "SELECT chat_id, text FROM drafts WHERE id=?", (draft_id,)
-        ).fetchone()
+        )
         return row
 
     def drafts(self) -> list[tuple[int, int, str]]:
-        return self.conn.execute("SELECT id, chat_id, text FROM drafts ORDER BY id").fetchall()
+        return self._run("SELECT id, chat_id, text FROM drafts ORDER BY id")[0]
 
     def delete_draft(self, draft_id: int) -> bool:
-        with self.conn:
-            return self.conn.execute("DELETE FROM drafts WHERE id=?", (draft_id,)).rowcount > 0
+        return self._run("DELETE FROM drafts WHERE id=?", (draft_id,))[1] > 0
 
     def clear_chat_drafts(self, chat_id: int) -> None:
-        with self.conn:
-            self.conn.execute("DELETE FROM drafts WHERE chat_id=?", (chat_id,))
+        self._run("DELETE FROM drafts WHERE chat_id=?", (chat_id,))
 
     def add_reminder(self, due: float, text: str) -> int:
-        with self.conn:
-            cur = self.conn.execute("INSERT INTO reminders (due, text) VALUES (?,?)", (due, text))
-        assert cur.lastrowid is not None
-        return cur.lastrowid
+        sql = "INSERT INTO reminders (due, text) VALUES (?,?) RETURNING id"
+        return int(self._one(sql, (due, text))[0])
 
     def reminders(self) -> list[tuple[int, float, str]]:
-        return self.conn.execute("SELECT id, due, text FROM reminders ORDER BY due").fetchall()
+        return self._run("SELECT id, due, text FROM reminders ORDER BY due")[0]
 
     def delete_reminder(self, reminder_id: int) -> bool:
-        with self.conn:
-            return (
-                self.conn.execute("DELETE FROM reminders WHERE id=?", (reminder_id,)).rowcount > 0
-            )
+        return (
+            self._run("DELETE FROM reminders WHERE id=?", (reminder_id,))[1] > 0
+        )
 
     def record_sent(self, chat_id: int, msg_id: int) -> None:
-        with self.conn:
-            self.conn.execute(
-                "INSERT OR IGNORE INTO sent VALUES (?,?,?)", (chat_id, msg_id, time.time())
-            )
+        self._run(
+            "INSERT INTO sent VALUES (?,?,?) ON CONFLICT DO NOTHING", (chat_id, msg_id, time.time())
+        )
 
     def was_sent(self, chat_id: int, msg_id: int) -> bool:
-        row = self.conn.execute(
-            "SELECT 1 FROM sent WHERE chat_id=? AND msg_id=?", (chat_id, msg_id)
-        ).fetchone()
+        row = self._one("SELECT 1 FROM sent WHERE chat_id=? AND msg_id=?", (chat_id, msg_id))
         return row is not None
 
     def sent_count(self, since: float, chat_id: int | None = None) -> int:
-        row = self.conn.execute(
-            "SELECT COUNT(*) FROM sent WHERE ts>=? AND (? IS NULL OR chat_id=?)",
-            (since, chat_id, chat_id),
-        ).fetchone()
-        return int(row[0])
+        sql, args = "SELECT COUNT(*) FROM sent WHERE ts>=?", (since,)
+        if chat_id is not None:
+            sql, args = sql + " AND chat_id=?", (since, chat_id)
+        return int(self._one(sql, args)[0])

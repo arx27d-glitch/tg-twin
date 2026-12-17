@@ -1,0 +1,50 @@
+{
+  "name": "TG Twin",
+  "env": {
+    "TG_API_ID": {
+      "description": "my.telegram.org se",
+      "required": true
+    },
+    "TG_API_HASH": {
+      "description": "my.telegram.org se",
+      "required": true
+    },
+    "TG_SESSION": {
+      "description": "Apne computer pe: python -m twin.login",
+      "required": true
+    },
+    "LLM_BASE_URL": {
+      "description": "OpenAI-compatible API URL",
+      "required": true
+    },
+    "LLM_API_KEY": {
+      "description": "AI API key",
+      "required": true
+    },
+    "LLM_MODEL": {
+      "description": "Model ka naam",
+      "required": true
+    },
+    "LLM_FALLBACK_MODEL": {
+      "description": "Optional backup model",
+      "required": false
+    },
+    "TIMEZONE": {
+      "value": "Asia/Kolkata"
+    }
+  },
+  "addons": [
+    "heroku-postgresql:essential-0"
+  ],
+  "formation": {
+    "worker": {
+      "quantity": 1,
+      "size": "basic"
+    }
+  },
+  "buildpacks": [
+    {
+      "url": "heroku/python"
+    }
+  ]
+}

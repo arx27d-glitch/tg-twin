@@ -3,8 +3,10 @@
 import asyncio
 import logging
 import os
+import signal
 
 from telethon import TelegramClient, events
+from telethon.sessions import StringSession
 
 from .bot import Twin
 from .config import load
@@ -18,11 +20,21 @@ async def main() -> None:
     cfg = load()
     cfg.data_dir.mkdir(parents=True, exist_ok=True)
 
-    client = TelegramClient(str(cfg.data_dir / "twin"), cfg.api_id, cfg.api_hash)
-    llm = LLM(cfg.llm_base_url, cfg.llm_api_key, cfg.llm_model)
-    twin = Twin(client, cfg, DB(cfg.data_dir / "twin.db"), llm)
+    session = StringSession(cfg.session) if cfg.session else str(cfg.data_dir / "twin")
+    client = TelegramClient(session, cfg.api_id, cfg.api_hash)
+    llm = LLM(cfg.llm_base_url, cfg.llm_api_key, cfg.llm_model, cfg.llm_fallback_model)
+    twin = Twin(client, cfg, DB(cfg.database_url or cfg.data_dir / "twin.db"), llm)
 
-    await client.start()  # first run asks for phone, code and 2FA password
+    if cfg.session:  # never prompt on a server
+        await client.connect()
+        if not await client.is_user_authorized():
+            raise SystemExit("TG_SESSION expire ho gaya: `python -m twin.login` se naya banao")
+    else:
+        await client.start()  # first run asks for phone, code and 2FA password
+    # Heroku sends SIGTERM on every restart: disconnect cleanly.
+    loop = asyncio.get_running_loop()
+    if os.name != "nt":
+        loop.add_signal_handler(signal.SIGTERM, lambda: loop.create_task(client.disconnect()))
     twin.me_id = (await client.get_me()).id
     client.add_event_handler(twin.on_incoming, events.NewMessage(incoming=True))
     client.add_event_handler(twin.on_command, events.NewMessage(outgoing=True))
