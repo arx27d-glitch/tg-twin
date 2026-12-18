@@ -10,7 +10,7 @@ from telethon.sessions import StringSession
 
 from .bot import Twin
 from .config import load
-from .db import DB
+from .db import open_db
 from .llm import LLM
 
 
@@ -23,7 +23,7 @@ async def main() -> None:
     session = StringSession(cfg.session) if cfg.session else str(cfg.data_dir / "twin")
     client = TelegramClient(session, cfg.api_id, cfg.api_hash)
     llm = LLM(cfg.llm_base_url, cfg.llm_api_key, cfg.llm_model, cfg.llm_fallback_model)
-    twin = Twin(client, cfg, DB(cfg.database_url or cfg.data_dir / "twin.db"), llm)
+    twin = Twin(client, cfg, open_db(cfg.database_url or cfg.data_dir / "twin.db"), llm)
 
     if cfg.session:  # never prompt on a server
         await client.connect()

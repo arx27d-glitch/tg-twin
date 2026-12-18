@@ -17,7 +17,7 @@ from typing import Any
 
 from . import policy, prompts
 from .config import read_env_file
-from .db import DB
+from .db import DB, open_db
 from .llm import LLM, LLMError
 
 log = logging.getLogger("hub")
@@ -251,7 +251,7 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     read_env_file(Path(".env"))
     env = os.environ
-    need = ["BOT_TOKEN", "LLM_BASE_URL", "LLM_MODEL"] + (["DATABASE_URL"] if "DYNO" in env else [])
+    need = ["BOT_TOKEN", "LLM_BASE_URL", "LLM_MODEL"] + (["MONGODB_URI"] if "DYNO" in env and not env.get("DATABASE_URL") else [])
     if missing := [k for k in need if not env.get(k)]:
         raise SystemExit(f"Config missing: {', '.join(missing)}")
     llm = LLM(
@@ -260,7 +260,7 @@ def main() -> None:
         env["LLM_MODEL"],
         env.get("LLM_FALLBACK_MODEL", ""),
     )
-    hub = Hub(env["BOT_TOKEN"], DB(env.get("DATABASE_URL") or "hub.db"), llm, int(env.get("DAILY_LIMIT", "100")))
+    hub = Hub(env["BOT_TOKEN"], open_db(env.get("MONGODB_URI") or env.get("DATABASE_URL") or "hub.db"), llm, int(env.get("DAILY_LIMIT", "100")))
     asyncio.run(hub.run())
 
 

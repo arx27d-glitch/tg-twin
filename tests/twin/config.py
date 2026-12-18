@@ -39,7 +39,9 @@ def load() -> Config:
     if missing:
         raise SystemExit(f".env mein ye values missing hain: {', '.join(missing)}")
     if "DYNO" in os.environ:  # Heroku's disk is wiped on every restart
-        lost = [k for k in ("TG_SESSION", "DATABASE_URL") if not os.environ.get(k)]
+        lost = [k for k in ("TG_SESSION",) if not os.environ.get(k)]
+        if not (os.environ.get("MONGODB_URI") or os.environ.get("DATABASE_URL")):
+            lost.append("MONGODB_URI")
         if lost:
             raise SystemExit(f"Heroku config vars missing hain: {', '.join(lost)}")
     return Config(
@@ -51,6 +53,6 @@ def load() -> Config:
         tz=ZoneInfo(os.environ.get("TIMEZONE", "Asia/Kolkata")),
         data_dir=Path(os.environ.get("DATA_DIR", "data")),
         session=os.environ.get("TG_SESSION", ""),
-        database_url=os.environ.get("DATABASE_URL", ""),
+        database_url=os.environ.get("MONGODB_URI") or os.environ.get("DATABASE_URL", ""),
         llm_fallback_model=os.environ.get("LLM_FALLBACK_MODEL", ""),
     )

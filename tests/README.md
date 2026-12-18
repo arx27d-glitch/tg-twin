@@ -3,8 +3,8 @@
 Log bina OTP ya session diye apna account jodte hain (Telegram connected bot).
 
 1. @BotFather mein bot banao, uski settings mein **Secretary Mode / Business Mode** on karo.
-2. `heroku create`, `heroku addons:create heroku-postgresql:essential-0`
-3. `heroku config:set BOT_TOKEN=... LLM_BASE_URL=... LLM_API_KEY=... LLM_MODEL=...`
+2. MongoDB Atlas mein free (M0) cluster banao, user/password banao. **Network Access mein `0.0.0.0/0` allow karo** (Heroku ka IP fix nahi hota, isliye password mazboot rakho).
+3. `heroku create` phir `heroku config:set MONGODB_URI='mongodb+srv://...' BOT_TOKEN=... LLM_BASE_URL=... LLM_API_KEY=... LLM_MODEL=...`
 4. `git push heroku HEAD:main && heroku ps:scale worker=1`
 
 User: bot ko /start, /agree, phir Settings > Chat Automation (ya Business > Chatbots) mein bot jodo.
@@ -101,7 +101,7 @@ Kuch din `draft` mein dekho. Replies sahi lage to close dosto pe `.chat @usernam
 
 ## Heroku deploy
 
-Kharcha lagbhag $12/month (Basic dyno $7 + Postgres Essential-0 $5). Heroku ka free plan nahi hai.
+Kharcha: Basic dyno $7/month (+ MongoDB Atlas free M0). Postgres chahiye to `heroku addons:create heroku-postgresql:essential-0` (~$5). Heroku ka free plan nahi hai.
 
 ```bash
 # 1. Apne computer pe session banao
@@ -112,7 +112,6 @@ python -m twin.login
 heroku login
 git init && git add . && git commit -m "tg twin"
 heroku create my-tg-twin
-heroku addons:create heroku-postgresql:essential-0
 heroku config:set TG_API_ID=... TG_API_HASH=... TG_SESSION=... \
   LLM_BASE_URL=... LLM_API_KEY=... LLM_MODEL=... TIMEZONE=Asia/Kolkata
 

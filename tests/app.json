@@ -24,11 +24,12 @@
     "DAILY_LIMIT": {
       "description": "Har user ke AI replies per din (default 100)",
       "required": false
+    },
+    "MONGODB_URI": {
+      "description": "MongoDB Atlas connection string (mongodb+srv://...)",
+      "required": true
     }
   },
-  "addons": [
-    "heroku-postgresql:essential-0"
-  ],
   "formation": {
     "worker": {
       "quantity": 1,

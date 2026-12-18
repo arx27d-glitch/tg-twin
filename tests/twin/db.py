@@ -19,6 +19,15 @@ CREATE TABLE IF NOT EXISTS sent (
 """
 
 
+def open_db(target: Path | str) -> "DB":
+    """mongodb:// URIs use MongoDB; postgres:// URLs or file paths use DB."""
+    if str(target).startswith(("mongodb://", "mongodb+srv://")):
+        from .mongo import MongoDB
+
+        return MongoDB(str(target))  # type: ignore[return-value]
+    return DB(target)
+
+
 class DB:
     def __init__(self, path: Path | str) -> None:
         self.target = str(path)
