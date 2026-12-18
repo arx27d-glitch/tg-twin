@@ -1,17 +1,43 @@
-# Multi-user bot (default Heroku worker)
+# Multi-user AI reply bot (default Heroku worker)
 
-Log bina OTP ya session diye apna account jodte hain (Telegram connected bot).
+Anyone can turn their own Telegram account into an AI reply assistant without sharing a login
+code or session. It uses Telegram's official connected-bot feature, and users can disconnect
+the bot in their Telegram settings at any time.
 
-1. @BotFather mein bot banao, uski settings mein **Secretary Mode / Business Mode** on karo.
-2. MongoDB Atlas mein free (M0) cluster banao, user/password banao. **Network Access mein `0.0.0.0/0` allow karo** (Heroku ka IP fix nahi hota, isliye password mazboot rakho).
-3. `heroku create` phir `heroku config:set MONGODB_URI='mongodb+srv://...' BOT_TOKEN=... LLM_BASE_URL=... LLM_API_KEY=... LLM_MODEL=...`
-4. `git push heroku HEAD:main && heroku ps:scale worker=1`
+## Deploy on Heroku
 
-User: bot ko /start, /agree, phir Settings > Chat Automation (ya Business > Chatbots) mein bot jodo.
+1. In @BotFather create a bot and enable **Secretary Mode / Business Mode** in its settings.
+2. In MongoDB Atlas create a free M0 cluster and a database user. Under Network Access allow
+   `0.0.0.0/0` (Heroku IPs change, so use a strong password).
+3. Deploy:
 
-Drafts aur chat context memory mein hain, restart par mit jaate hain. Sirf ek worker chalao.
+```bash
+heroku create
+heroku config:set BOT_TOKEN=... MONGODB_URI='mongodb+srv://...' \
+  LLM_BASE_URL=... LLM_API_KEY=... LLM_MODEL=... DAILY_LIMIT=100
+git push heroku HEAD:main
+heroku ps:scale worker=1
+```
 
-Purana single-user userbot: `python -m twin` (Procfile badalna hoga; neeche ke Heroku steps usi ke liye hain).
+Run only one worker. Postgres also works: set `DATABASE_URL` instead of `MONGODB_URI`.
+
+## For users
+
+Send the bot /start and /agree, then connect it in Telegram Settings → Chat Automation
+(or Business → Chatbots). Send /help for all commands: modes (off, draft, auto), per-chat
+rules and notes, drafts, pause, quiet hours, delay, summaries, reminders, translate and more.
+
+Replies are written in the language of the person messaging the user.
+
+## Notes
+
+- Chat content is kept in memory only (last 50 messages per chat) and is lost on restart, so
+  /summary, /search and /catchup cover messages seen since the last restart.
+- `DAILY_LIMIT` caps AI calls per user per day, because the operator pays for the AI API.
+- Business bots can reply only in private chats with a message in the last 24 hours.
+
+The older single-user userbot is still included: `python -m twin` (it needs `TG_SESSION`,
+and a different Procfile line).
 
 ---
 
